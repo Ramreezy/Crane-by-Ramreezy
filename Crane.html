@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=600, height=600, initial-scale=1.0" />
+  <title>Neural Crane</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #000; /* Renders transparent on additive lens */
+      color: #00ffcc;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+    canvas {
+      width: 600px;
+      height: 600px;
+      border: 2px solid #00ffcc;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="600" height="600"></canvas>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    // Game State
+    let score = 0;
+    let state = "AIM"; // AIM | DROP | GRAB | RETURN
+    const claw = { x: 300, y: 90, open: true, targetY: 480, heldPrize: null };
+    const prizes = [
+      { x: 140, y: 510, r: 26, color: "#ff3366", caught: false },
+      { x: 260, y: 515, r: 24, color: "#ffcc00", caught: false },
+      { x: 380, y: 510, r: 28, color: "#33ccff", caught: false },
+      { x: 470, y: 515, r: 22, color: "#cc66ff", caught: false }
+    ];
+
+    // Neural Band translates swipes -> Arrow keys, Pinch -> Enter
+    window.addEventListener("keydown", (e) => {
+      if (state === "AIM") {
+        if (e.key === "ArrowLeft") claw.x = Math.max(80, claw.x - 25);
+        if (e.key === "ArrowRight") claw.x = Math.min(520, claw.x + 25);
+        if (e.key === "Enter") {
+          state = "DROP";
+          claw.open = true;
+        }
+      }
+    });
+
+    function update() {
+      if (state === "DROP") {
+        claw.y += 6;
+        if (claw.y >= claw.targetY) {
+          claw.open = false;
+          // Check collision with prizes
+          for (const p of prizes) {
+            if (!p.caught && Math.abs(p.x - claw.x) < 28) {
+              // 75% grip success simulation
+              if (Math.random() < 0.75) {
+                p.caught = true;
+                claw.heldPrize = p;
+              }
+              break;
+            }
+          }
+          state = "GRAB";
+        }
+      } else if (state === "GRAB") {
+        claw.y -= 5;
+        if (claw.heldPrize) {
+          claw.heldPrize.x = claw.x;
+          claw.heldPrize.y = claw.y + 30;
+        }
+        if (claw.y <= 90) {
+          state = "RETURN";
+        }
+      } else if (state === "RETURN") {
+        if (claw.x > 80) {
+          claw.x -= 5;
+          if (claw.heldPrize) claw.heldPrize.x = claw.x;
+        } else {
+          if (claw.heldPrize) {
+            score += 100;
+            // Respawn prize
+            claw.heldPrize.caught = false;
+            claw.heldPrize.x = 150 + Math.random() * 350;
+            claw.heldPrize.y = 510;
+            claw.heldPrize = null;
+          }
+          claw.open = true;
+          state = "AIM";
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, 600, 600);
+
+      // HUD
+      ctx.fillStyle = "#00ffcc";
+      ctx.font = "bold 22px monospace";
+      ctx.fillText(`SCORE: ${score}`, 20, 36);
+      ctx.font = "16px monospace";
+      ctx.fillText("SWIPE: MOVE  |  PINCH: DROP", 310, 36);
+
+      // Drop chute
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(30, 440, 90, 130);
+
+      // Gantry rail & cable
+      ctx.beginPath();
+      ctx.moveTo(40, 60);
+      ctx.lineTo(560, 60);
+      ctx.moveTo(claw.x, 60);
+      ctx.lineTo(claw.x, claw.y);
+      ctx.stroke();
+
+      // Claw prongs
+      const spread = claw.open ? 28 : 14;
+      ctx.beginPath();
+      ctx.moveTo(claw.x, claw.y);
+      ctx.lineTo(claw.x - spread, claw.y + 20);
+      ctx.lineTo(claw.x - spread + 6, claw.y + 42);
+      ctx.moveTo(claw.x, claw.y);
+      ctx.lineTo(claw.x + spread, claw.y + 20);
+      ctx.lineTo(claw.x + spread - 6, claw.y + 42);
+      ctx.stroke();
+
+      // Prizes
+      for (const p of prizes) {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
